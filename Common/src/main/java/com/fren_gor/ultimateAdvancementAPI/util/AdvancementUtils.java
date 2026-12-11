@@ -78,8 +78,8 @@ public class AdvancementUtils {
             AdvancementDisplayWrapper display = AdvancementDisplayWrapper.craft(icon, title, ADV_DESCRIPTION, frame.getNMSWrapper(), 1, 0, true, false, false);
             AdvancementWrapper notification = AdvancementWrapper.craftBaseAdvancement(NOTIFICATION_KEY, ROOT, display, 1);
             PacketPlayOutAdvancementsWrapper.craftSendPacket(Map.of(
-                    ROOT, 1,
-                    notification, 1
+                ROOT, 1,
+                notification, 1
             )).sendTo(player);
             PacketPlayOutAdvancementsWrapper.craftRemovePacket(Set.of(ROOT_KEY, NOTIFICATION_KEY)).sendTo(player);
         } catch (ReflectiveOperationException e) {
@@ -143,7 +143,7 @@ public class AdvancementUtils {
 
     /**
      * Disables vanilla advancements.
-     * 
+     *
      * @throws Exception If disabling fails.
      * @see UltimateAdvancementAPI#disableVanillaAdvancements()
      */
@@ -261,7 +261,22 @@ public class AdvancementUtils {
     public static void runSync(@NotNull Plugin plugin, long delay, @NotNull Runnable runnable) {
         Preconditions.checkNotNull(plugin, "Plugin is null.");
         Preconditions.checkNotNull(runnable, "Runnable is null.");
-        Bukkit.getScheduler().scheduleSyncDelayedTask(plugin, runnable, delay);
+        Bukkit.getScheduler().scheduleSyncDelayedTask(plugin, guarded(plugin, runnable), delay);
+    }
+
+    /**
+     * Wraps a task so that an unexpected exception is logged once by the owning plugin with its stack trace,
+     * instead of escaping into the scheduler. A failing task must never leave the API in a broken state.
+     */
+    @NotNull
+    static Runnable guarded(@NotNull Plugin plugin, @NotNull Runnable runnable) {
+        return () -> {
+            try {
+                runnable.run();
+            } catch (Throwable t) {
+                plugin.getLogger().log(java.util.logging.Level.SEVERE, "UltimateAdvancementAPI task failed", t);
+            }
+        };
     }
 
     @NotNull
