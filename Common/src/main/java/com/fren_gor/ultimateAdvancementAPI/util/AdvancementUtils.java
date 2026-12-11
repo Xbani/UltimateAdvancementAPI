@@ -261,7 +261,22 @@ public class AdvancementUtils {
     public static void runSync(@NotNull Plugin plugin, long delay, @NotNull Runnable runnable) {
         Preconditions.checkNotNull(plugin, "Plugin is null.");
         Preconditions.checkNotNull(runnable, "Runnable is null.");
-        Bukkit.getScheduler().scheduleSyncDelayedTask(plugin, runnable, delay);
+        Bukkit.getScheduler().scheduleSyncDelayedTask(plugin, guarded(plugin, runnable), delay);
+    }
+
+    /**
+     * Wraps a task so that an unexpected exception is logged once by the owning plugin with its stack trace,
+     * instead of escaping into the scheduler. A failing task must never leave the API in a broken state.
+     */
+    @NotNull
+    static Runnable guarded(@NotNull Plugin plugin, @NotNull Runnable runnable) {
+        return () -> {
+            try {
+                runnable.run();
+            } catch (Throwable t) {
+                plugin.getLogger().log(java.util.logging.Level.SEVERE, "UltimateAdvancementAPI task failed", t);
+            }
+        };
     }
 
     @NotNull

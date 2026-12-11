@@ -46,6 +46,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
@@ -845,53 +846,72 @@ public final class AdvancementTab {
             final int best = advancements.size() + 16;
             final Map<AdvancementWrapper, Integer> advs = Maps.newHashMapWithExpectedSize(best);
 
-            for (TeamProgression pro : advsToUpdate) {
-                for (Advancement advancement : advancements.values()) {
-                    advancement.onUpdate(pro, advs);
-                }
-
-                final Set<MinecraftKeyWrapper> keys = Sets.newHashSetWithExpectedSize(advs.size());
-                for (AdvancementWrapper wrapper : advs.keySet()) {
-                    keys.add(wrapper.getKey());
-                }
-
-                ISendable sendPacket, noTab, thisTab;
-                try {
-                    sendPacket = PacketPlayOutAdvancementsWrapper.craftSendPacket(advs);
-                    noTab = PacketPlayOutSelectAdvancementTabWrapper.craftSelectNone();
-                    thisTab = PacketPlayOutSelectAdvancementTabWrapper.craftSelect(rootAdvancement.getKey().getNMSWrapper());
-                } catch (ReflectiveOperationException e) {
-                    e.printStackTrace();
-                    continue;
-                }
-
-                pro.forEachMember(u -> {
-                    Player player = Bukkit.getPlayer(u);
-                    if (player != null) {
-                        noTab.sendTo(player);
-
-                        @Nullable Set<MinecraftKeyWrapper> set = players.put(player, keys);
-                        if (set != null && !set.isEmpty()) {
-                            try {
-                                PacketPlayOutAdvancementsWrapper.craftRemovePacket(set).sendTo(player);
-                            } catch (ReflectiveOperationException e) {
-                                e.printStackTrace();
-                                players.put(player, set);
-                                thisTab.sendTo(player);
-                                return; // TODO Check
-                            }
-                        }
-
-                        sendPacket.sendTo(player);
-                        thisTab.sendTo(player);
+            try {
+                for (TeamProgression pro : advsToUpdate) {
+                    // A team can be unloaded (e.g. its only member quit) between schedule() and run().
+                    // Updating it throws "Invalid TeamProgression"; skip it like UltimateAdvancementAPI 3.0 does.
+                    if (!pro.isValid()) {
+                        continue;
                     }
-                });
-
-                advs.clear();
+                    try {
+                        updateTeam(pro, advs);
+                    } catch (Exception e) {
+                        owningPlugin.getLogger().log(Level.SEVERE, "Error sending advancements of tab " + namespace, e);
+                    } finally {
+                        advs.clear();
+                    }
+                }
+            } finally {
+                // Always reset the state: if run() exits with an exception while scheduled stays true,
+                // schedule() never schedules a new task and the tab stops updating for every player
+                // until the server restarts.
+                task = null;
+                advsToUpdate.clear();
+                scheduled = false;
             }
-            task = null;
-            advsToUpdate.clear();
-            scheduled = false;
+        }
+
+        private void updateTeam(@NotNull TeamProgression pro, @NotNull Map<AdvancementWrapper, Integer> advs) {
+            for (Advancement advancement : advancements.values()) {
+                advancement.onUpdate(pro, advs);
+            }
+
+            final Set<MinecraftKeyWrapper> keys = Sets.newHashSetWithExpectedSize(advs.size());
+            for (AdvancementWrapper wrapper : advs.keySet()) {
+                keys.add(wrapper.getKey());
+            }
+
+            ISendable sendPacket, noTab, thisTab;
+            try {
+                sendPacket = PacketPlayOutAdvancementsWrapper.craftSendPacket(advs);
+                noTab = PacketPlayOutSelectAdvancementTabWrapper.craftSelectNone();
+                thisTab = PacketPlayOutSelectAdvancementTabWrapper.craftSelect(rootAdvancement.getKey().getNMSWrapper());
+            } catch (ReflectiveOperationException e) {
+                e.printStackTrace();
+                return;
+            }
+
+            pro.forEachMember(u -> {
+                Player player = Bukkit.getPlayer(u);
+                if (player != null) {
+                    noTab.sendTo(player);
+
+                    @Nullable Set<MinecraftKeyWrapper> set = players.put(player, keys);
+                    if (set != null && !set.isEmpty()) {
+                        try {
+                            PacketPlayOutAdvancementsWrapper.craftRemovePacket(set).sendTo(player);
+                        } catch (ReflectiveOperationException e) {
+                            e.printStackTrace();
+                            players.put(player, set);
+                            thisTab.sendTo(player);
+                            return; // TODO Check
+                        }
+                    }
+
+                    sendPacket.sendTo(player);
+                    thisTab.sendTo(player);
+                }
+            });
         }
     }
 }

@@ -122,7 +122,10 @@ public final class DatabaseManager {
         }
         runSync(main, LOAD_EVENTS_DELAY, () -> {
             Player p = Bukkit.getPlayer(uuid);
-            Preconditions.checkNotNull(p, "Player is null");
+            if (p == null || !p.isOnline()) {
+                // The player quit during LOAD_EVENTS_DELAY: their team is unloaded, nothing to complete.
+                return;
+            }
             action.accept(p);
         });
     }
@@ -304,8 +307,13 @@ public final class DatabaseManager {
                     return;
                 }
             }
+            final Player joined = e.getPlayer();
             runSync(main, LOAD_EVENTS_DELAY, () -> {
-                action.accept(e.getPlayer());
+                if (!joined.isOnline()) {
+                    // The player quit during LOAD_EVENTS_DELAY: their team is unloaded, nothing to complete.
+                    return;
+                }
+                action.accept(joined);
             });
         });
         eventManager.register(this, PlayerQuitEvent.class, EventPriority.MONITOR, e -> {
@@ -367,6 +375,11 @@ public final class DatabaseManager {
         Entry<TeamProgression, Boolean> entry = loadOrRegisterPlayer(uuid, name);
         final TeamProgression pro = entry.getKey();
         registerForJoinEvent(uuid, player -> {
+            if (!player.isOnline() || !pro.isValid()) {
+                // Quit (or quit and rejoined) before the load completed: the TeamProgression was unloaded and
+                // building PlayerLoadingCompletedEvent would throw "Invalid TeamProgression.". A rejoin loads anew.
+                return;
+            }
             callEventCatchingExceptions(new PlayerLoadingCompletedEvent(player, pro));
             if (entry.getValue()) {
                 callEventCatchingExceptions(new AsyncTeamUpdateEvent(pro, uuid, Action.JOIN));
