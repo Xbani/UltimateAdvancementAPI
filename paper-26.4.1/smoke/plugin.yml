@@ -1,0 +1,5 @@
+name: UaaSmoke
+version: 0.1
+main: UaaSmoke
+api-version: '26.4.1'
+depend: [UltimateAdvancementAPI]

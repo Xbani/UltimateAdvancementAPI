@@ -11,13 +11,14 @@ import com.fren_gor.ultimateAdvancementAPI.util.CoordAdapter.Coord;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 import java.util.Collection;
 import java.util.List;
@@ -154,10 +155,13 @@ public class CoordAdapterTest {
             .add(advKey3, 1, 1)  // Will become (1, 2)
             .build();
 
+        // Coordinates don't depend on the icon. Paper resolves real items through its live registry.
+        ItemStack icon = Mockito.mock(ItemStack.class);
+        Mockito.when(icon.clone()).thenReturn(icon);
         // Create the AdvancementDisplays
-        var advDisplay1 = new AdvancementDisplay.Builder(Material.GRASS_BLOCK, "Title1").coords(adapter, advKey1).build();
-        var advDisplay2 = new AdvancementDisplay.Builder(Material.GRASS_BLOCK, "Title2").coords(adapter, advKey2).build();
-        var advDisplay3 = new AdvancementDisplay.Builder(Material.GRASS_BLOCK, "Title3").coords(adapter, advKey3).build();
+        var advDisplay1 = new AdvancementDisplay.Builder(icon, "Title1").coords(adapter, advKey1).build();
+        var advDisplay2 = new AdvancementDisplay.Builder(icon, "Title2").coords(adapter, advKey2).build();
+        var advDisplay3 = new AdvancementDisplay.Builder(icon, "Title3").coords(adapter, advKey3).build();
 
         // Create the advancements
         var adv1 = new RootAdvancement(myTab, advKey1.getKey(), advDisplay1, "textures/block/stone.png");
