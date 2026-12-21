@@ -7,10 +7,8 @@ import com.fren_gor.ultimateAdvancementAPI.util.Versions;
 import net.byteflux.libby.BukkitLibraryManager;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
-import org.bukkit.command.SimpleCommandMap;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
-import org.bukkit.plugin.SimplePluginManager;
 import org.jetbrains.annotations.NotNull;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -95,13 +93,16 @@ public final class Utils {
             throw new RuntimeException(e);
         }
 
-        MockedStatic<Bukkit> bukkitMock = Mockito.mockStatic(Bukkit.class);
+        MockedStatic<Bukkit> bukkitMock = Mockito.mockStatic(Bukkit.class, invocation ->
+            invocation.getMethod().getName().equals("getMinecraftVersion")
+                ? "1.17.1" : org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation));
         Server server = InterfaceImplementer.newFakeServer();
         bukkitMock.when(Bukkit::getServer).thenReturn(server);
         bukkitMock.when(Bukkit::getBukkitVersion).thenReturn("1.17.1-mocked-R0.1-SNAPSHOT");
         assertSame("Server mock failed", Bukkit.getServer(), server);
-        PluginManager plManager = new SimplePluginManager(server, new SimpleCommandMap(server));
-        bukkitMock.when(Bukkit::getPluginManager).thenReturn(plManager);
+        // Paper's real plugin manager needs a running server. These fixtures
+        // exercise advancement data and coordinates, not Bukkit event dispatch.
+        bukkitMock.when(Bukkit::getPluginManager).thenReturn(Mockito.mock(PluginManager.class));
         bukkitMock.when(Bukkit::getLogger).thenReturn(Logger.getLogger("BukkitLogger"));
         return bukkitMock;
     }
